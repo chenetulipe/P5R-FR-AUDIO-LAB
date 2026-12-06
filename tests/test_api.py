@@ -341,3 +341,65 @@ def test_version_compare():
     import updater
     assert updater._parse("v1.10.0") > updater._parse("1.9.9")
     assert updater._parse("1.1") == (1, 1, 0)
+
+
+# ---------- v1.2 ----------
+
+def test_start_bat_restart_code_is_not_3():
+    """Le serveur sort en 3 quand l'adresse est prise : start.bat ne doit pas relancer sur ce code (boucle infinie)."""
+    bat = (ROOT / "start.bat").read_text("utf-8")
+    assert "if errorlevel 42 if not errorlevel 43" in bat
+    assert "if errorlevel 3 " not in bat
+
+
+def test_pick_asset_ignores_partial_updates():
+    import deps
+    assets = [{"name": "Reloaded.Hooks.ReloadedII1.16.1_to_1.16.3.7z"}, {"name": "Reloaded.Hooks.ReloadedII1.16.3.7z"},
+              {"name": "p5rpc.modloader.ReleaseMetadata.json.br"}]
+    assert deps.pick_asset(assets, ["Reloaded.Hooks.ReloadedII"])["name"] == "Reloaded.Hooks.ReloadedII1.16.3.7z"
+    assert deps.pick_asset(assets, ["nimporte"]) is None
+
+
+def test_sources_from_modconfig():
+    import deps
+    cfg = {"PluginData": {"GitHubDependencies": {"IdToConfigMap": {
+        "crifs.v2.hook": {"Config": {"UserName": "Sewer56", "RepositoryName": "CriFs.V2.Hook.ReloadedII"},
+                          "ReleaseMetadataName": "CriFs.V2.Hook.ReleaseMetadata.json"},
+        "reloaded.sharedlib.hooks": {"Config": {"UserName": "Sewer56", "RepositoryName": "Reloaded.SharedLib.Hooks.ReloadedII"},
+                                     "ReleaseMetadataName": "Sewer56.Update.ReleaseMetadata.json"}}}}}
+    src = deps.sources_from(cfg)
+    assert src["crifs.v2.hook"] == ("Sewer56", "CriFs.V2.Hook.ReloadedII", ["CriFs.V2.Hook", "crifs.v2.hook"])
+    assert "Sewer56.Update" not in " ".join(src["reloaded.sharedlib.hooks"][2])
+
+
+def test_deps_installs_only_what_is_missing(monkeypatch):
+    import deps
+    mods = TMP / "fake_mods"
+    (mods / "reloaded.sharedlib.hooks").mkdir(parents=True)
+    (mods / "reloaded.sharedlib.hooks" / "ModConfig.json").write_text(json.dumps({"ModId": "reloaded.sharedlib.hooks"}))
+    tree = {  # ce que contiendrait chaque archive téléchargée
+        "p5rpc.modloader": ["reloaded.sharedlib.hooks", "crifs.v2.hook"],
+        "crifs.v2.hook": [],
+        "reloaded.universal.fileemulationframework.awb": ["reloaded.universal.fileemulationframework"],
+        "reloaded.universal.fileemulationframework": ["reloaded.sharedlib.hooks"],
+    }
+    calls = []
+
+    def fake_download(mid, source, mods_dir):
+        calls.append(mid)
+        (mods_dir / mid).mkdir()
+        (mods_dir / mid / "ModConfig.json").write_text(json.dumps({"ModId": mid, "ModDependencies": tree[mid]}))
+
+    monkeypatch.setattr(deps, "_download", fake_download)
+    monkeypatch.setitem(deps.KNOWN, "crifs.v2.hook", ("Sewer56", "CriFs.V2.Hook.ReloadedII", ["CriFs.V2.Hook"]))
+    assert set(deps.missing(deps.NEEDED, mods)) == {"p5rpc.modloader", "reloaded.universal.fileemulationframework.awb"}
+    installed = deps.ensure(deps.NEEDED, mods)
+    assert "reloaded.sharedlib.hooks" not in installed               # déjà là : pas retéléchargé
+    assert set(installed) == set(tree)
+    assert deps.missing(deps.NEEDED, mods) == []
+    assert deps.ensure(deps.NEEDED, mods) == [] and len(calls) == 4   # deuxième passage : rien à faire
+
+
+def test_reloaded_status_route():
+    st = client.get("/api/reloaded").json()
+    assert {"installed", "missing", "running", "essentials", "enabled"} <= set(st)

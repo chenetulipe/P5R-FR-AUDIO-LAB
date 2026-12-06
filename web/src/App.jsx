@@ -159,7 +159,9 @@ const Row = memo(function Row({ clip, pos, selected, playing, busy, recent, act 
 export function reloadedSteps(r) {
   return [
     { ok: r.installed, label: 'Reloaded-II trouvé', todo: 'Installe Reloaded-II, ou indique son dossier ci-dessous.' },
-    { ok: r.essentials, label: 'Persona Essentials installé', todo: 'Dans Reloaded-II : « Télécharger des mods », cherche Persona Essentials et installe-le.' },
+    { ok: r.essentials, label: 'Persona Essentials et AWB Emulator installés',
+      todo: `Manque : ${(r.missing || []).length} mod${(r.missing || []).length > 1 ? 's' : ''}. « Installer » les télécharge depuis GitHub, avec leurs dépendances.`,
+      action: 'deps' },
     { ok: r.p5r_added, label: 'P5R ajouté dans Reloaded-II', todo: 'Dans Reloaded-II, clique sur « + » et choisis P5R.exe.' },
     { ok: r.linked, label: 'Mod relié à Reloaded-II', todo: 'Clique sur « Relier ».', action: 'link' },
     { ok: r.enabled, label: 'Mod activé pour P5R', todo: 'Clique sur « Activer » (Reloaded-II doit être fermé), ou coche-le dans Reloaded-II.', action: 'enable' },
@@ -174,12 +176,23 @@ function Reloaded({ state, onChange }) {
     setBusy(what); setMsg(null)
     try {
       if (what === 'install') await api('/reloaded/install', { method: 'POST' })
-      if (what === 'enable') { onChange(await api('/reloaded/enable', { method: 'POST' })); setBusy(''); return }
+      if (what === 'enable' || what === 'deps') {
+        const res = await api(`/reloaded/${what === 'enable' ? 'enable' : 'deps'}`, { method: 'POST' })
+        onChange(res)
+        if (res.installed_mods?.length) setMsg(null)
+        setBusy('')
+        return
+      }
       if (what === 'dir') await api('/config', json('POST', { reloaded_dir: extra }))
       onChange(await api('/reloaded/link', { method: 'POST' }))
     } catch (e) { setMsg(e.message) }
     setBusy('')
   }
+  // L'état se met à jour tout seul pendant que les réglages sont ouverts (Reloaded-II ouvert ou fermé, mod coché…)
+  useEffect(() => {
+    const t = setInterval(() => { if (!busy) api('/reloaded').then(onChange).catch(() => {}) }, 3000)
+    return () => clearInterval(t)
+  }, [busy, onChange])
   const pick = async () => {
     const { path } = await api('/browse', json('POST', { start: r.root || '' }))
     if (path) run('dir', path)
@@ -199,7 +212,8 @@ function Reloaded({ state, onChange }) {
               </span>
               {!st.ok && !blocked && st.action && (
                 <button className="btn btn-sm btn-primary" onClick={() => run(st.action)} disabled={!!busy}>
-                  {busy === st.action ? <span className="spin light" /> : st.action === 'link' ? 'Relier' : 'Activer'}
+                  {busy === st.action ? <><span className="spin light" />{st.action === 'deps' ? ' Téléchargement…' : ''}</>
+                    : { link: 'Relier', enable: 'Activer', deps: 'Installer' }[st.action]}
                 </button>
               )}
               {k === 0 && !st.ok && (
@@ -211,6 +225,9 @@ function Reloaded({ state, onChange }) {
           )
         })}
       </ol>
+      {r.running && !r.enabled && (
+        <p className="rl-note">Reloaded-II est ouvert : ferme-le avant de cliquer sur « Activer », sinon il annule le changement en se fermant.</p>
+      )}
       {msg && <p className="rl-msg">{msg}</p>}
 
       <div className="field">

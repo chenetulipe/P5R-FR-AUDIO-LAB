@@ -38,12 +38,12 @@ Raccourcis : ↑ ↓ pour changer de ligne, Espace pour la VO, Maj + Espace pour
 
 Le mod est un seul dossier, rangé dans l'outil (`mod/p5rpc.vf.combat`). Reloaded-II y accède par un raccourci (une jonction Windows) placé dans son dossier `Mods` : tout ce qui est posé dans l'outil est vu tout de suite par Reloaded-II, sans copie.
 
-Dans **Réglages**, une liste vérifie que tout est branché :
+Dans **Réglages**, une liste vérifie que tout est branché, et se met à jour toute seule :
 1. Reloaded-II trouvé (automatiquement, ou dossier choisi à la main) ;
-2. Persona Essentials installé ;
+2. Persona Essentials et AWB Emulator installés : bouton **Installer**, qui les télécharge depuis les pages GitHub de leurs auteurs, avec toutes leurs dépendances ;
 3. P5R ajouté dans Reloaded-II ;
 4. mod relié ;
-5. mod activé pour P5R.
+5. mod activé pour P5R : bouton **Activer** (Reloaded-II doit être fermé, sinon il annule le changement en se fermant ; l'outil prévient s'il est ouvert).
 
 Pour tester en jeu : voix du jeu **en anglais**, lancer P5R depuis Reloaded-II, faire un combat.
 
@@ -57,6 +57,8 @@ Si Reloaded-II affiche « IP relative memory operand is too far away » au lance
 
 Pour publier une version : changer le numéro dans `VERSION`, puis créer une Release GitHub avec le tag correspondant (par exemple `v1.1.0`).
 
-À partir de la 1.1.0, l'outil redémarre après une mise à jour dans une nouvelle fenêtre : `start.bat` peut donc être modifié sans risque. Une copie en 1.0.0 relance au contraire le `start.bat` en cours : pour qu'elle se mette à jour proprement, la version suivante doit garder un `start.bat` identique (c'est le cas de la 1.1.0).
+À partir de la 1.1.0, l'outil redémarre après une mise à jour dans une nouvelle fenêtre : `start.bat` peut donc être modifié sans risque. Une copie encore en 1.0.0 doit d'abord passer en 1.1.0 (qui garde le `start.bat` de la 1.0.0).
+
+`start.bat` ne relance l'outil que sur le code de sortie 42. Surtout pas 3 : c'est le code du serveur quand l'adresse est déjà prise, ce qui relançait l'outil en boucle.
 
 Dans `SOUND/BATTLE` : `BP01` à `BP10` (pas de `BP08`) sont les persos jouables, `BP09_01` une deuxième série pour Crow, `SPT01`/`SPT02`/`SPT04` les navigatrices.

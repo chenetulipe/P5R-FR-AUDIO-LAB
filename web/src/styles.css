@@ -831,3 +831,5 @@ a.icon-btn { text-decoration: none; }
 .updates { display: grid; gap: 8px; }
 .updates .rl-line b { font-weight: 600; }
 .updates a { color: var(--accent); }
+
+.rl-note { margin: -4px 0 10px; color: var(--sg); font-size: 13px; }
