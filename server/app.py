@@ -19,6 +19,7 @@ warnings.filterwarnings("ignore", category=DeprecationWarning)
 
 import awb
 import cpk
+import deps
 import detect
 import tools
 import updater
@@ -377,7 +378,8 @@ def reloaded_status() -> dict:
     mod = Path(cfg["mod_dir"])
     paths = reloaded_paths()
     out = {"installed": bool(paths), "mod": str(mod), "manual": bool(cfg.get("reloaded_dir")),
-           "root": "", "target": "", "linked": False, "essentials": False, "p5r_added": False, "enabled": False}
+           "root": "", "target": "", "linked": False, "essentials": False, "missing": [], "running": False,
+           "p5r_added": False, "enabled": False}
     if not paths:
         return out
     target = paths["mods"] / MOD_CONFIG["ModId"]
@@ -387,10 +389,12 @@ def reloaded_status() -> dict:
         root=str(paths["root"]),
         target=str(target),
         linked=target.exists() and target.resolve() == mod.resolve(),
-        essentials=(paths["mods"] / "p5rpc.modloader" / "ModConfig.json").exists(),
+        missing=deps.missing(deps.NEEDED, paths["mods"]),
+        running=deps.reloaded_running(),
         p5r_added=app_cfg is not None,
         enabled=MOD_CONFIG["ModId"] in enabled and "p5rpc.modloader" in enabled,
     )
+    out["essentials"] = not out["missing"]
     return out
 
 
@@ -433,19 +437,46 @@ def api_link_reloaded():
 
 @app.post("/api/reloaded/enable")
 def api_enable_mod():
-    """Coche le mod (et Persona Essentials) pour P5R dans Reloaded-II."""
+    """Installe ce qui manque (Persona Essentials, AWB Emulator…) puis coche le mod pour P5R dans Reloaded-II."""
     paths = reloaded_paths()
     if not paths:
         raise HTTPException(404, "Reloaded-II est introuvable.")
     f, app_cfg = _app_config(paths)
     if app_cfg is None:
         raise HTTPException(409, "P5R n'est pas encore ajouté dans Reloaded-II : ouvre Reloaded-II, clique sur « + » et choisis P5R.exe.")
+    if deps.reloaded_running():
+        raise HTTPException(409, "Ferme d'abord Reloaded-II : il réécrit ses réglages en se fermant et annulerait l'activation.")
+    try:
+        installed = deps.ensure(deps.NEEDED, paths["mods"])
+    except Exception as e:
+        raise HTTPException(502, f"Téléchargement impossible : {e}")
+    ensure_mod_config()
+    link_reloaded()
+    f, app_cfg = _app_config(paths)
     enabled = list(app_cfg.get("EnabledMods") or [])
     for mid in ("p5rpc.modloader", MOD_CONFIG["ModId"]):
         if mid not in enabled:
             enabled.append(mid)
     app_cfg["EnabledMods"] = enabled
     f.write_text(json.dumps(app_cfg, indent=2, ensure_ascii=False), "utf-8")
+    return {**reloaded_status(), "installed_mods": installed}
+
+
+@app.post("/api/reloaded/deps")
+def api_install_deps():
+    """Installe seulement les mods manquants (sans toucher aux réglages de Reloaded-II)."""
+    paths = reloaded_paths()
+    if not paths:
+        raise HTTPException(404, "Reloaded-II est introuvable.")
+    try:
+        installed = deps.ensure(deps.NEEDED, paths["mods"])
+    except Exception as e:
+        raise HTTPException(502, f"Téléchargement impossible : {e}")
+    return {**reloaded_status(), "installed_mods": installed}
+
+
+@app.get("/api/reloaded")
+def api_reloaded_status():
     return reloaded_status()
 
 
